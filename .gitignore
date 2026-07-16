@@ -1,7 +1,15 @@
 # Byte-compiled / optimized / DLL files
 __pycache__/
+<<<<<<< HEAD
 *.py[codz]
 *$py.class
+=======
+*.pyc
+.ipynb_checkpoints/
+
+model/model_regresi_fold_*.pkl
+model/model_classifier_fold_*.pkl
+>>>>>>> ac936eb89c426929a1b0af8fa8808c34f8c3bc8c
 
 # C extensions
 *.so

@@ -21,6 +21,7 @@ print("LOADED FROM:",
 
 features = ['pH','Suhu','TDS','Ketinggian_Air']
 
+last_prediction_timestamp = None
 
 def clamp(value, min_val, max_val):
     return max(min_val, min(max_val, value))
@@ -69,8 +70,19 @@ def klasifikasi_air(Ketinggian_Air):
 
 def predict_sensor(df_last10):
 
+    global last_prediction_timestamp
+
     if len(df_last10) < 10:
         raise ValueError("Butuh minimal 10 data histori")
+    
+    current_timestamp = df_last10.iloc[-1]["timestamp"]
+
+    if (
+        last_prediction_timestamp is not None
+        and current_timestamp == last_prediction_timestamp
+    ):
+        print("Tidak ada data baru")
+        return None
 
     X_input = df_last10[features].values.flatten().reshape(1, -1)
 
@@ -140,7 +152,7 @@ def predict_sensor(df_last10):
 
     status_map = {
         0: "Aman",
-        1: "Aman",
+        1: "Perlu Perhatian",
         2: "Waspada",
         3: "Bahaya"
     }
@@ -170,6 +182,7 @@ def predict_sensor(df_last10):
     else:
         keterangan = "Kondisi Air Optimal"
 
+    last_prediction_timestamp = current_timestamp
 
     return {
 

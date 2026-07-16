@@ -130,6 +130,7 @@ def loop_prediksi():
             if isinstance(data, list):
                 for item in data:
                     sensor_data = {
+                        "timestamp": item.get("created_at"),
                         "pH": item.get("pH", 0),
                         "Suhu": item.get("Suhu", 0),
                         "TDS": item.get("TDS", 0),
@@ -138,6 +139,7 @@ def loop_prediksi():
                     update_buffer(sensor_data)
             else:
                 sensor_data = {
+                    "timestamp": data.get("created_at"),
                     "pH": data.get("pH", 0),
                     "Suhu": data.get("Suhu", 0),
                     "TDS": data.get("TDS", 0),
@@ -153,6 +155,10 @@ def loop_prediksi():
                 df_last10 = pd.DataFrame(BUFFER.copy())
 
             pred = predict_sensor(df_last10)
+
+            if pred is None:
+                print("[INFO] Tidak ada data baru, prediksi dilewati.")
+                continue
 
             pred["datetime"] = next_run.strftime("%Y-%m-%d %H:%M:%S")
 
@@ -261,6 +267,7 @@ def home():
         if isinstance(data, list):
             for item in data:
                 update_buffer({
+                    "timestamp": item.get("created_at"),
                     "pH": item.get("pH", 0),
                     "Suhu": item.get("Suhu", 0),
                     "TDS": item.get("TDS", 0),
@@ -268,6 +275,7 @@ def home():
                 })
         else:
             update_buffer({
+                "timestamp": data.get("created_at"),
                 "pH": data.get("pH", 0),
                 "Suhu": data.get("Suhu", 0),
                 "TDS": data.get("TDS", 0),
@@ -278,7 +286,14 @@ def home():
             return {"buffer": f"{len(BUFFER)}/10"}
 
         df_last10 = pd.DataFrame(BUFFER)
+
         pred = predict_sensor(df_last10)
+
+        if pred is None:
+            return {
+                "status": "NO_NEW_DATA",
+                "message": "Tidak ada data sensor baru."
+            }
 
         list_periode = get_periode(PERIODE_GET)
 
@@ -307,11 +322,23 @@ class SensorInput(BaseModel):
 @app.post("/predict")
 def predict_manual(data: SensorInput):
     try:
-        if not update_buffer(data.dict()):
+        sensor_data = data.dict()
+        sensor_data["timestamp"] = datetime.now()
+
+        if not update_buffer(sensor_data):
             return {"buffer": f"{len(BUFFER)}/10"}
 
-        df_last10 = pd.DataFrame(BUFFER)
-        return predict_sensor(df_last10)
+        df_last10 = pd.DataFrame(BUFFER.copy())
+
+        pred = predict_sensor(df_last10)
+
+        if pred is None:
+            return {
+                "status": False,
+                "message": "Tidak ada data baru."
+            }
+
+        return pred
 
     except Exception as e:
         return {"error": str(e)}
@@ -350,13 +377,24 @@ def predict_batch(payload: SensorBatch):
 
     # masukin semua ke buffer
     for item in payload.data:
-        update_buffer(item.dict())
+        sensor_data = item.dict()
+        sensor_data["timestamp"] = datetime.now()
+
+        update_buffer(sensor_data)
 
     if len(BUFFER) < 10:
         return {"buffer": f"{len(BUFFER)}/10"}
 
     df_last10 = pd.DataFrame(BUFFER.copy())
-    return predict_sensor(df_last10)
+    pred = predict_sensor(df_last10)
+
+    if pred is None:
+        return {
+            "status": False,
+            "message": "Tidak ada data baru."
+        }
+
+    return pred
 
 @app.post("/analisis-manual")
 def analisis_manual(data: AnalisisInput):
@@ -416,6 +454,9 @@ def uji_prediksi_csv():
 
         pred = predict_sensor(df_last10)
 
+        if pred is None:
+            continue
+
         last_timestamp = df_last10.iloc[-1]["timestamp"]
 
         waktu_prediksi = get_next_jadwal(
@@ -465,6 +506,12 @@ def simulasi_csv():
     )
 
     pred = predict_sensor(df_last10)
+
+    if pred is None:
+        return {
+            "status": False,
+            "message": "Tidak ada data baru."
+        }
 
     print("\n===== HASIL PREDIKSI MODEL =====")
     print(pred)
